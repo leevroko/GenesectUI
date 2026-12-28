@@ -1,17 +1,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
 mod taskbar;
 
 use std::{
     fs::{self, OpenOptions},
     io::{self, BufRead, BufReader, Write},
-    os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{atomic::{AtomicBool, Ordering}, Mutex},
     thread,
     time::Duration,
 };
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -61,6 +63,7 @@ fn request_exit(app: &AppHandle) {
 }
 
 // Run on the UI thread so Tao has installed ICON_SMALL before we read it.
+#[cfg(windows)]
 fn set_window_icons(window: &tauri::WebviewWindow, icon: tauri::image::Image<'_>) -> Result<(), Box<dyn std::error::Error>> {
     use windows::{
         core::Owned,
@@ -92,12 +95,24 @@ fn set_window_icons(window: &tauri::WebviewWindow, icon: tauri::image::Image<'_>
     Ok(())
 }
 
+#[cfg(not(windows))]
+fn set_window_icons(window: &tauri::WebviewWindow, icon: tauri::image::Image<'_>) -> Result<(), Box<dyn std::error::Error>> {
+    window.set_icon(icon)?;
+    Ok(())
+}
+
 fn start(app: &mut tauri::App, root: &Path, smoke: bool) -> Result<(), Box<dyn std::error::Error>> {
     let dev = cfg!(debug_assertions);
-    let mut launch = Command::new(root.join("Backend/python_embeded/python.exe"));
+    let python = if cfg!(windows) {
+        root.join("Backend/python_embeded/python.exe")
+    } else {
+        root.join("Backend/venv/bin/python")
+    };
+    let mut launch = Command::new(python);
     launch.current_dir(root).args(["-s", "-B", "-u", "-X", "utf8", "desktop/host.py"])
-        .creation_flags(0x08000000) // CREATE_NO_WINDOW
         .stdin(Stdio::piped()).stdout(Stdio::piped());
+    #[cfg(windows)]
+    launch.creation_flags(0x08000000); // CREATE_NO_WINDOW
     if dev { launch.arg("--dev"); }
     if smoke { launch.arg("--smoke-test"); }
     if !dev {
@@ -160,6 +175,7 @@ fn start(app: &mut tauri::App, root: &Path, smoke: bool) -> Result<(), Box<dyn s
                         if let Err(err) = set_window_icons(&target, image) {
                             log(&root, &format!("Иконка {name}: {err}"));
                         }
+                        #[cfg(windows)]
                         if let Ok(hwnd) = target.hwnd() {
                             if let Err(err) = taskbar::update(hwnd, name, light) {
                                 log(&root, &format!("Панель задач {name}: {err}"));
@@ -228,6 +244,7 @@ fn main() {
     }).build(tauri::generate_context!()).expect("Не удалось запустить Genesect");
     let status = result.run_return(|app, event| {
         if let RunEvent::ExitRequested { .. } = event {
+            #[cfg(windows)]
             if let Some(hwnd) = app.get_webview_window("main").and_then(|w| w.hwnd().ok()) {
                 let _ = taskbar::clear(hwnd);
             }
