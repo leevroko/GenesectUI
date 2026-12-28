@@ -49,11 +49,23 @@ for (const name of [
   await copyFile(join(here, name), join(here, 'dist', name));
 }
 const signature = join(here, 'dist', 'ReleaseSignature.exe');
-execFileSync(
-  join(process.env.WINDIR, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
-  ['/nologo', '/optimize+', '/r:System.Security.dll', '/out:' + signature, join(here, 'ReleaseSignature.cs')],
-  { stdio: 'inherit' }
-);
+if (process.platform === 'win32') {
+  execFileSync(
+    join(process.env.WINDIR, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe'),
+    [
+      '/nologo',
+      '/optimize+',
+      '/r:System.Security.dll',
+      '/out:' + signature,
+      join(here, 'ReleaseSignature.cs'),
+    ],
+    { stdio: 'inherit' }
+  );
+} else {
+  // Linux: компиляция подписанта через csc.exe невозможна; обновления Windows-сборки
+  // сюда не попадают, dist/ReleaseSignature.exe не нужен.
+  console.warn('assets: пропуск компиляции ReleaseSignature.exe (не Windows)');
+}
 const config = JSON.parse(await readFile(join(here, 'update.json'), 'utf8'));
 const { version } = JSON.parse(await readFile(join(here, 'src-tauri', 'tauri.conf.json'), 'utf8'));
 await writeFile(join(here, 'dist', 'update.json'), JSON.stringify({ ...config, version }));
@@ -136,6 +148,7 @@ for (const { id } of JSON.parse(styles)) {
 await writeFile(join(out, 'styles.json'), styles);
 await copyFile(join(here, 'genesect_mobile.py'), join(here, 'dist', 'genesect_mobile.py'));
 await copyFile(join(here, 'genesect_server.py'), join(here, 'dist', 'genesect_server.py'));
+await copyFile(join(here, 'genesect_platform.py'), join(here, 'dist', 'genesect_platform.py'));
 await copyFile(join(here, 'genesect_updates.py'), join(here, 'dist', 'genesect_updates.py'));
 await copyFile(join(here, 'genesect_resources.py'), join(here, 'dist', 'genesect_resources.py'));
 await copyFile(join(here, 'genesect_prompt.py'), join(here, 'dist', 'genesect_prompt.py'));
@@ -146,7 +159,7 @@ await copyFile(join(here, 'genesect_danbooru.py'), join(here, 'dist', 'genesect_
 await copyFile(join(here, 'genesect_models.py'), join(here, 'dist', 'genesect_models.py'));
 await copyFile(join(here, 'genesect_cards.py'), join(here, 'dist', 'genesect_cards.py'));
 
-emitted.add(signature);
+if (process.platform === 'win32') emitted.add(signature); // на Linux подписант не компилируется (см. гард выше)
 const manifest = {};
 for (const path of [...emitted].sort()) {
   const name = relative(dist, path).replaceAll('\\', '/');

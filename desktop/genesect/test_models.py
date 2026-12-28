@@ -370,3 +370,48 @@ class CatalogTests(unittest.TestCase):
         new = redirect.redirect_request(req, None, 302, "", {}, "https://cas-bridge.xethub.hf.co/file")
         self.assertIsNone(new.get_header("Authorization"))
 
+
+
+class LinuxKeyStorageTests(unittest.TestCase):
+    """Linux: ключи в Secret Service; без keyring - честное сообщение и env-путь."""
+
+    def test_save_without_keyring_raises_with_env_hint(self):
+        with patch.object(models.platform, "IS_WINDOWS", False), \
+                patch.object(models.platform, "keyring_available", return_value=False):
+            with self.assertRaises(ValueError) as ctx:
+                models.access(None, "hf", "save-key", {"token": "abc"})
+            self.assertIn("HF_TOKEN", str(ctx.exception))
+
+    def test_access_without_keyring_reports_none_storage(self):
+        with patch.object(models.platform, "IS_WINDOWS", False), \
+                patch.object(models.platform, "keyring_available", return_value=False), \
+                patch.dict("os.environ", {"HF_TOKEN": " fake "}, clear=False):
+            result = models.access(None, "hf", "access", {})
+            self.assertEqual(result, dict(saved=False, env=True, variable="HF_TOKEN", storage="none"))
+
+    def test_save_and_resolve_with_keyring(self):
+        store = {}
+        with patch.object(models.platform, "IS_WINDOWS", False), \
+                patch.object(models.platform, "keyring_available", return_value=True), \
+                patch.object(models.platform, "keyring_set", side_effect=lambda a, v: store.setdefault(a, v)), \
+                patch.object(models.platform, "keyring_get", side_effect=lambda a: store.get(a)), \
+                patch.object(models.platform, "keyring_del", side_effect=lambda a: store.pop(a, None)):
+            folder = Path(tempfile.mkdtemp())
+            result = models.access(folder, "hf", "save-key", {"token": "secret"})
+            self.assertEqual(result["storage"], "keyring")
+            self.assertTrue(result["saved"])
+            self.assertEqual(models.resolve_key(folder, "hf", {"access": "saved"}), "secret")
+            models.access(folder, "hf", "forget-key", {})
+            self.assertEqual(store, {})
+
+    def test_saved_with_none_folder_raises_value_error_on_windows(self):
+        # Контракт функции: folder=None и source=saved -> ValueError, не TypeError (регрессия Windows).
+        with patch.object(models.platform, "IS_WINDOWS", True):
+            with self.assertRaises(ValueError):
+                models.resolve_key(None, "hf", {"access": "saved"})
+
+    def test_resolve_saved_without_keyring_raises(self):
+        with patch.object(models.platform, "IS_WINDOWS", False), \
+                patch.object(models.platform, "keyring_get", return_value=None):
+            with self.assertRaises(ValueError):
+                models.resolve_key(Path(tempfile.mkdtemp()), "hf", {"access": "saved"})

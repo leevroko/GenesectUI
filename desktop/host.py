@@ -16,6 +16,7 @@ DEV = "--dev" in sys.argv
 SMOKE = "--smoke-test" in sys.argv
 sys.path[:0] = [str(HERE if DEV else HERE / "dist"), str(ROOT)]
 import genesect_server as api
+import genesect_platform as platform
 from genesect_updates import Updater
 
 updates = Updater(ROOT, enabled=not DEV and not SMOKE)
@@ -145,14 +146,26 @@ def start_engine():
     if port_open() or os.environ.get("GENESECT_EXTERNAL_COMFY") == "1":
         return None
     backend = ROOT / "Backend"
+    # install.sh записывает _editor/install-info.json; если там задан hsa_override (AMD без
+    # нативной gfx-цели), он уходит в окружение процесса ComfyUI. Файла нет - окружение прежнее.
+    env = None
+    info = ROOT / "_editor" / "install-info.json"
+    if info.is_file():
+        try:
+            with info.open() as handle:
+                override = json.load(handle).get("hsa_override")
+        except (OSError, ValueError):
+            override = None
+        if override:
+            env = {**os.environ, "HSA_OVERRIDE_GFX_VERSION": str(override)}
     with (ROOT / "logs" / "desktop-comfy.log").open("ab") as log:
         return subprocess.Popen([
-            sys.executable, "-s", "ComfyUI/main.py", "--windows-standalone-build",
+            sys.executable, "-s", "ComfyUI/main.py", *platform.engine_flags(),
             "--extra-model-paths-config", str(Path(api.__file__).with_name("genesect_nodes.yaml")),
             "--disable-auto-launch", "--listen", "127.0.0.1", "--port", str(api.comfy.PORT),
             "--offline", "--disable-metadata", *api.gpu_options()
-        ], cwd=backend, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-           creationflags=subprocess.CREATE_NO_WINDOW)
+        ], cwd=backend, stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env,
+           creationflags=platform.creation_flags())
 
 
 def release_engine(process):

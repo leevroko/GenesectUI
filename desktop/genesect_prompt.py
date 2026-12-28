@@ -12,6 +12,7 @@ import time
 import genesect_blocks as blocks
 import genesect_danbooru as danbooru
 import genesect_openai as openai
+import genesect_platform as platform
 
 DEFAULT_MODEL = "Qwen3-8B-Q4_K_M.gguf"
 GGUF_SHARD = re.compile(r"^(.+)-(\d{5})-of-(\d{5})\.gguf$", re.IGNORECASE)
@@ -531,7 +532,7 @@ class Assistant:
     """Reserve the local generation slot across both attempts of a request."""
     def __init__(self, root, lock):
         self.folder = root / "control_runtime" / "models" / "prompt"
-        self.exe = root / "control_runtime" / "llama-b13504" / "llama-completion.exe"
+        self.exe = platform.llama_exe(root / "control_runtime")
         self.lock = lock
         self.active = None
         self.cancelled = False
@@ -604,7 +605,7 @@ class Assistant:
                     raise ValueError("Ассистент не успел ответить. Сократите промпт и повторите.")
                 process = subprocess.Popen(args, cwd=self.exe.parent, stdin=subprocess.DEVNULL,
                                            stdout=subprocess.PIPE, stderr=errors,
-                                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                                           creationflags=platform.creation_flags())
                 def stop():
                     process.kill()
                     process.wait(timeout=10)
@@ -635,7 +636,8 @@ class Assistant:
         elif provider == "local":
             model = self.select_model(data.get("model"))
             if not self.exe.is_file():
-                raise ValueError("Проверьте файлы llama.cpp в control_runtime.")
+                raise ValueError("Локальный ассистент не установлен. Запустите installer/linux/install.sh."
+                                 if not platform.IS_WINDOWS else "Проверьте файлы llama.cpp в control_runtime.")
         else:
             raise ValueError("Этот источник недоступен для выбранной операции.")
         token = data.get("request")

@@ -16,6 +16,8 @@ import time
 from contextlib import contextmanager, suppress
 from urllib import error, parse, request
 
+import genesect_platform as platform
+
 SERVICES = {"civitai": "civitai.com", "hf": "huggingface.co"}
 TYPES = {"checkpoint": "Checkpoint", "lora": "LORA", "upscaler": "Upscaler"}
 REPO = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,95}/[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,95}")
@@ -125,9 +127,29 @@ def protect(raw, decrypt=False):
         c.windll.kernel32.LocalFree(c.c_void_p(dest.data))
 
 
+def _access_keyring(provider, action, data, variable):
+    """Linux: ключи в Secret Service; без keyring сохранение отключено с явным сообщением."""
+    if not platform.keyring_available():
+        if action == "save-key":
+            raise ValueError("Системное хранилище ключей недоступно (контейнер, headless-сессия). "
+                             f"Задайте переменную {variable} или вводите ключ заново в каждой сессии.")
+        return dict(saved=False, env=bool(os.environ.get(variable, "").strip()), variable=variable, storage="none")
+    if action == "save-key":
+        value = validate_token(data.get("token", ""))
+        if not value:
+            raise ValueError("Введите ключ.")
+        platform.keyring_set(provider, value)
+    if action == "forget-key":
+        platform.keyring_del(provider)
+    return dict(saved=platform.keyring_get(provider) is not None,
+                env=bool(os.environ.get(variable, "").strip()), variable=variable, storage="keyring")
+
+
 def access(folder, provider, action, data):
-    path = folder / (provider + ".dpapi")
     variable = ENV_KEYS[provider]
+    if not platform.IS_WINDOWS:
+        return _access_keyring(provider, action, data, variable)
+    path = folder / (provider + ".dpapi")
     if action == "save-key":
         value = validate_token(data.get("token", ""))
         if not value:
@@ -142,7 +164,8 @@ def access(folder, provider, action, data):
             Path(out.name).unlink(missing_ok=True)
     if action == "forget-key":
         path.unlink(missing_ok=True)
-    return dict(saved=path.is_file(), env=bool(os.environ.get(variable, "").strip()), variable=variable)
+    return dict(saved=path.is_file(), env=bool(os.environ.get(variable, "").strip()),
+                variable=variable, storage="dpapi")
 
 
 def validate_token(token):
@@ -158,8 +181,11 @@ def resolve_key(folder, provider, data):
     if source == "env":
         token = os.environ.get(ENV_KEYS[provider], "").strip()
     elif source == "saved" and folder is not None:
-        path = folder / (provider + ".dpapi")
-        token = protect(path.read_bytes(), True).decode("ascii") if path.is_file() else ""
+        if platform.IS_WINDOWS:
+            path = folder / (provider + ".dpapi")
+            token = protect(path.read_bytes(), True).decode("ascii") if path.is_file() else ""
+        else:
+            token = platform.keyring_get(provider) or ""
     elif source == "public":
         return ""
     else:
@@ -463,7 +489,7 @@ def check_weights(path, kind, extension=""):
         try:
             result = subprocess.run([sys.executable, "-I", "-B", __file__, "--check-upscaler", str(path), extension],
                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                                    timeout=120, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                                    timeout=120, creationflags=platform.creation_flags())
         except (OSError, subprocess.TimeoutExpired):
             raise ValueError("Не удалось запустить или завершить проверку апскейлера.") from None
         if result.returncode:
@@ -482,7 +508,7 @@ def check_weights(path, kind, extension=""):
 
 def publish(temp, target):
     # Never overwrite a file created while a transfer was in progress.
-    if os.name == "nt":
+    if platform.IS_WINDOWS:
         os.rename(temp, target)
     else:
         os.link(temp, target)

@@ -8,7 +8,6 @@ import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer as ThreadingHTTPServer
 import json
 import math
-import os
 from pathlib import Path
 from PIL import Image
 import random
@@ -23,6 +22,7 @@ from urllib.parse import unquote
 import zlib
 import video_backend as video
 import comfy_backend as comfy
+import genesect_platform as platform
 import genesect_cards as cards
 import genesect_gallery as gallery
 from genesect_cards import LORA_MAX_WEIGHT, lora_fields
@@ -217,14 +217,14 @@ def control_file(key):
 
 
 def tag_image(raw):
-    python = comfy.HOME.parent / "python_embeded" / "python.exe"
+    python = platform.python_executable(comfy.HOME)
     worker = comfy.APP / "tagger_worker.py"
     # Serialize with pose processing to avoid simultaneous model loads.
     with CONTROL_LOCK:
         try:
             proc = subprocess.run([str(python), "-s", "-B", "-X", "utf8", str(worker)],
                                   input=raw, capture_output=True, timeout=300,
-                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                                  creationflags=platform.creation_flags())
         except subprocess.TimeoutExpired:
             raise ValueError("Теггер не ответил за пять минут. Попробуйте ещё раз.")
     if proc.returncode:
@@ -239,14 +239,14 @@ def prepare_control(method, raw):
         raise ValueError("Слишком много данных позы.")
     if method not in ("openpose","depth","ready","pose-points","pose-render","sdpose","sdpose-points"):
         raise ValueError("Выберите способ обработки референса.")
-    python = comfy.HOME.parent/"python_embeded"/"python.exe"
+    python = platform.python_executable(comfy.HOME)
     worker = comfy.APP / "control_worker.py"
     timeout = 360 if method in ("sdpose", "sdpose-points") else 120
     with CONTROL_LOCK:
         try:
             proc = subprocess.run([str(python),"-s","-B","-X","utf8",str(worker),method],
                                   input=raw,capture_output=True,timeout=timeout,
-                                  creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+                                  creationflags=platform.creation_flags())
         except subprocess.TimeoutExpired:
             raise ValueError(f"Время обработки истекло ({timeout} с). Попробуйте обрезать референс.")
         if proc.returncode:
@@ -3330,7 +3330,7 @@ def video_command(action,d):
         return json.loads(video.video_file(d["name"]).with_suffix(".json").read_text(encoding="utf-8"))
     if action=="/video/folder":
         video.OUTPUT.mkdir(exist_ok=True,parents=True)
-        os.startfile(str(video.OUTPUT))
+        platform.open_path(video.OUTPUT)
         return {}
     raise ValueError("Неизвестная команда видео.")
 
@@ -3455,10 +3455,7 @@ def command(action, d):
     if action == "/prompt/folder":
         directory = ASSISTANT.folder
         directory.mkdir(parents=True, exist_ok=True)
-        if sys.platform == "win32":
-            os.startfile(str(directory))
-        else:
-            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", str(directory)])
+        platform.open_path(directory)
         return {"ok": True}
     if action == "/prompt/tokens":
         text = d.get("prompt")
@@ -3686,10 +3683,7 @@ def command(action, d):
         elif action == "/folder" and (JOBS.folder or JOBS.task.get("series")):
             series = JOBS.task.get("result", {}).get("series") or JOBS.task.get("series")
             directory = image_directory(series or JOBS.folder.name)
-            if sys.platform == "win32":
-                os.startfile(str(directory))
-            else:
-                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open",str(directory)])
+            platform.open_path(directory)
         elif action == "/resume":
             if task_running() or not unfinished():
                 raise ValueError("Нет приостановленной серии.")

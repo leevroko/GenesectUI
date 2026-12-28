@@ -1,12 +1,15 @@
-"""On-demand Windows counters for the sidebar. Only aggregate values leave the host."""
+"""On-demand GPU/CPU/RAM counters for the sidebar. Only aggregate values leave the host."""
 import ctypes as ct
 from ctypes import wintypes as wt
+from pathlib import Path
 import re
 import threading
 import time
 import uuid
 
 import psutil
+
+import genesect_platform as platform
 
 
 class _AdapterDesc(ct.Structure):
@@ -149,6 +152,80 @@ def _cpu(previous, current):
     return _metric(100 * (busy - old_busy) / elapsed, 100 * own / elapsed)
 
 
+class _NvmlUtil(ct.Structure):
+    _fields_ = [("gpu", ct.c_uint), ("memory", ct.c_uint)]
+
+
+class _NvmlMemory(ct.Structure):
+    _fields_ = [("total", ct.c_ulonglong), ("free", ct.c_ulonglong), ("used", ct.c_ulonglong)]
+
+
+_nvml_cache = {"lib": None, "tried": False}
+
+
+def _nvml_library():
+    """NVML инициализируется один раз на процесс: init дорог и может транзиентно падать."""
+    if not _nvml_cache["tried"]:
+        _nvml_cache["tried"] = True
+        try:
+            lib = ct.CDLL("libnvidia-ml.so.1")
+            if not lib.nvmlInit_v2():
+                _nvml_cache["lib"] = lib
+        except OSError:
+            pass
+    return _nvml_cache["lib"]
+
+
+def _linux_nvml():
+    """NVIDIA-метрики через NVML: libnvidia-ml.so.1 идёт с драйвером, pip-пакет не нужен."""
+    nvml = _nvml_library()
+    if nvml is None:
+        return None
+    count = ct.c_uint()
+    if nvml.nvmlDeviceGetCount_v2(ct.byref(count)):
+        return None
+    best = None
+    for index in range(count.value):
+        handle = ct.c_void_p()
+        if nvml.nvmlDeviceGetHandleByIndex_v2(index, ct.byref(handle)):
+            continue
+        util, mem = _NvmlUtil(), _NvmlMemory()
+        if nvml.nvmlDeviceGetUtilizationRates(handle, ct.byref(util)):
+            continue
+        if nvml.nvmlDeviceGetMemoryInfo(handle, ct.byref(mem)):
+            continue
+        if best is None or mem.total > best[1]:
+            best = (util.gpu, mem.total, mem.used)
+    return best
+
+
+def _linux_amdgpu(root="/sys/class/drm"):
+    """AMD-метрики через amdgpu sysfs: отдаётся ядром, ROCm не нужен."""
+    best = None
+    for dev in sorted(Path(root).glob("card*/device")):
+        try:
+            busy = int((dev / "gpu_busy_percent").read_text())
+            total = int((dev / "mem_info_vram_total").read_text())
+            used = int((dev / "mem_info_vram_used").read_text())
+        except (OSError, ValueError):
+            continue
+        if best is None or total > best[1]:
+            best = (busy, total, used)
+    return best
+
+
+def _linux_sample():
+    """Device-метрики на Linux: NVIDIA через NVML, AMD через sysfs; иначе пусто."""
+    try:
+        best = _linux_nvml() or _linux_amdgpu()
+    except OSError:
+        return {}
+    if not best:
+        return {}
+    util, total, used = best
+    return {"gpu": _metric(util, None), "vram": _metric(total, used, total)}
+
+
 class Monitor:
     def __init__(self):
         self.lock = threading.Lock()
@@ -182,6 +259,8 @@ class Monitor:
                     result.update(self.counters.sample({pid for pid, _ in times}))
                 except OSError:
                     pass  # Keep the CPU and RAM available if the GPU driver is restarting.
+            elif platform.IS_LINUX:
+                result.update(_linux_sample())
             if warm:
                 result["cpu"] = _cpu(self.previous, current)
             else:

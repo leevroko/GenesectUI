@@ -184,17 +184,20 @@ export function mountModelCatalog(ui) {
     };
     function keyInfo(text = '', problem = false) {
       const env = access === 'env';
+      // Windows сохраняет прежнюю формулировку; Linux не упоминает Windows ни в одной метке.
+      const envLabel = credentials?.storage === 'dpapi' ? 'Ключ из Windows' : 'Ключ из переменной окружения';
+      const envLabelLower = envLabel.charAt(0).toLowerCase() + envLabel.slice(1);
       $('mcKeyToggle').classList.toggle('hasKey', env || !!credentials?.saved);
       $('mcKeyStatus').textContent =
-        text || (env ? 'Ключ из Windows' : credentials.saved ? 'Ключ сохранён' : 'Публичный доступ');
+        text || (env ? envLabel : credentials.saved ? 'Ключ сохранён' : 'Публичный доступ');
       $('mcKeyStatus').classList.toggle('problem', problem);
       $('mcForget').hidden = !credentials?.saved;
       $('mcEnv').hidden = !credentials?.env;
       $('mcEnv').textContent = !credentials?.env
         ? ''
         : env
-          ? 'Отключить ключ из Windows'
-          : 'Использовать ключ из Windows · ' + credentials.variable;
+          ? 'Отключить ' + envLabelLower
+          : 'Использовать ' + envLabelLower + ' · ' + credentials.variable;
       $('mcEnv').title = credentials?.env
         ? 'Ключ уже задан в переменной окружения ' + credentials.variable + '. Вводить его вручную не нужно.'
         : '';
