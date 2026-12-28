@@ -1,0 +1,71 @@
+{
+  "comfy": {
+    "repo": "https://github.com/Comfy-Org/ComfyUI.git",
+    "pin": "v0.49.0",
+    "commit": "81ede5430d11d1b4020e8bf0d84fbf990896696e"
+  },
+  "llama": {
+    "tag": "b13504",
+    "base_url": "https://github.com/ggml-org/llama.cpp/releases/download/b13504",
+    "cuda": {
+      "tarball": "llama-b13504-bin-ubuntu-cuda-12.8-x64.tar.gz",
+      "sha": "a44294dfa9f892180422f3c79809edf807c01fc5aaab0d0aa076420c74251273",
+      "cudart": "cudart-llama-b13504-bin-ubuntu-cuda-12.8-x64.tar.gz",
+      "cudart_sha": "86ce5fa1c91863c29ff8f165cd4e039cc44c0921e788356e0083c4b46272cea6"
+    },
+    "vulkan": {
+      "tarball": "llama-b13504-bin-ubuntu-vulkan-x64.tar.gz",
+      "sha": "16fb02939d5480109c52e41e7b7c1c0f6cedb5be401267a7c89d6decf6571936"
+    }
+  },
+  "gpu": {
+    "nvidia": {
+      "cu128": {
+        "index_url": "https://download.pytorch.org/whl/cu128",
+        "torch": {
+          "url": "https://download.pytorch.org/whl/cu128/torch-2.9.1%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha": "7cb4018f4ce68b61fd3ef87dc1c4ca520731c7b5b200e360ad47b612d7844063"
+        },
+        "torchvision": {
+          "url": "https://download.pytorch.org/whl/cu128/torchvision-0.24.1%2Bcu128-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha": "cf84eae1d2d12a7d261a7496eca00dd927b71792011b1e84d4162c950eb3201d"
+        }
+      },
+      "cu126": {
+        "index_url": "https://download.pytorch.org/whl/cu126",
+        "torch": {
+          "url": "https://download.pytorch.org/whl/cu126/torch-2.9.1%2Bcu126-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha": "67e9b1054f435d33af6fa67343f93d73dc2d37013623672d6ffb24ce39b666c2"
+        },
+        "torchvision": {
+          "url": "https://download.pytorch.org/whl/cu126/torchvision-0.24.1%2Bcu126-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha": "987243137be01e8c3e13bde20264c1c3fc22c570f607e19759d92bbc1364a75d"
+        }
+      }
+    },
+    "amd": {
+      "rocm6.4": {
+        "index_url": "https://download.pytorch.org/whl/rocm6.4",
+        "torch": {
+          "url": "https://download.pytorch.org/whl/rocm6.4/torch-2.9.1%2Brocm6.4-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha": "43471c9e4520402b5feeebd6c6d180e8bf2314402925798fe219c32fecd1ef95"
+        },
+        "torchvision": {
+          "url": "https://download.pytorch.org/whl/rocm6.4/torchvision-0.24.1%2Brocm6.4-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha": "228a872b64bfe12c7ff48389100759d768a3380315180531b095ec18f681277d"
+        }
+      }
+    },
+    "cpu": {
+      "index_url": "https://download.pytorch.org/whl/cpu",
+      "torch": {
+        "url": "https://download.pytorch.org/whl/cpu/torch-2.9.1%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "sha": "7417d8c565f219d3455654cb431c6d892a3eb40246055e14d645422de13b9ea1"
+      },
+      "torchvision": {
+        "url": "https://download.pytorch.org/whl/cpu/torchvision-0.24.1%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "sha": "48ff40694812292f1f75cddb517f9eef224a2e8388798a0aa191e27bf159fc5d"
+      }
+    }
+  }
+}

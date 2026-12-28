@@ -13,6 +13,8 @@
   <a href="https://github.com/Keracy/GenesectUI/releases/latest/download/Genesect-Setup.exe"><img src="assets/download.svg" width="270" height="48" alt="Скачать Genesect для Windows"></a>
 </p>
 
+<p align="center"><sub>Linux (Ubuntu 24.04): <a href="docs/porting-linux.md">инструкция по установке и запуску</a></sub></p>
+
 <p align="center">
   <a href="#у-меня-есть-только-фраза">Из текста</a> ·
   <a href="#у-меня-есть-картинка">Из картинки</a> ·
