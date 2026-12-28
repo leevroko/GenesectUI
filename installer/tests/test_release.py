@@ -1,5 +1,6 @@
 """No real GitHub calls. Exercise the exact publication routes and asset policy."""
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -7,10 +8,15 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import release as r
+# Публикация подписанных релизов - Windows-only: release.py читает LOCALAPPDATA
+# при импорте (путь ключа DPAPI). На Linux модуль не импортируется, тесты пропускаются.
+WINDOWS_SIGNING = "LOCALAPPDATA" in os.environ
+if WINDOWS_SIGNING:
+    import release as r
 import release_sources as sources
 
 
+@unittest.skipUnless(WINDOWS_SIGNING, "Публикация подписанных релизов - только Windows (LOCALAPPDATA)")
 class PublishTests(unittest.TestCase):
     def test_showcase_allows_only_flat_jpg_paths(self):
         sources.check_path("assets/showcase/fox-a.jpg")
@@ -128,6 +134,7 @@ class PublishTests(unittest.TestCase):
                 r.package(self.out/"runtime.zip","runtime","0.1.0")
 
 
+@unittest.skipUnless(WINDOWS_SIGNING, "Публикация подписанных релизов - только Windows (LOCALAPPDATA)")
 class SourceTests(unittest.TestCase):
     """Run real Git operations with separate private and public histories."""
 

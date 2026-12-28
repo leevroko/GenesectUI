@@ -14,6 +14,20 @@ import genesect_contracts as contracts
 from comfy_backend import render as real_render
 
 
+def sdxl_model_item(name=None, dirs=None):
+    """Фейковый результат describe_model для тестов: на тестовом хосте нет файлов
+    моделей, а prepare_job безусловно вызывает describe_model к реальной ФС;
+    архитектура должна совпадать с architecture, переданной в submit."""
+    spec = app.comfy.registry.PROFILES["sdxl"]
+    return {"architecture": "sdxl", "label": spec["label"], "variant": "",
+            "prompt_profile": spec["prompts"][0], "confidence": "architecture",
+            "prompts": spec["prompts"], "features": spec["features"],
+            "pixels": spec["pixels"], "multiple": spec["multiple"],
+            "max_side": app.comfy.registry.MAX_SIDE,
+            "upscale_limit": app.comfy.registry.UPSCALE_LIMIT,
+            "defaults": spec["defaults"]}
+
+
 class UpscalerTest(unittest.TestCase):
     def test_comfy_choices_support_both_node_schemas(self):
         names = ["4x-Sharp.pt"]
@@ -119,7 +133,8 @@ class QueueTest(unittest.TestCase):
                 progress["previous_png"] = b"png" + kwargs["previous"]
             return (None if action == "sample" else b"png" + latent), latent
 
-        with patch.object(app.comfy, "render", render):
+        with patch.object(app.comfy, "render", render), \
+                patch.object(app.comfy, "describe_model", sdxl_model_item):
             self.submit("garden", count=6, architecture="sdxl")
             self.wait_idle()
         self.assertFalse(app.JOBS.task.get("error"))
@@ -139,7 +154,8 @@ class QueueTest(unittest.TestCase):
                 app.command("/manual/stop", {"series":app.JOBS.task["series"]})
                 return None, b"saved"
             return b"png", b"saved"
-        with patch.object(app.comfy, "render", render):
+        with patch.object(app.comfy, "render", render), \
+                patch.object(app.comfy, "describe_model", sdxl_model_item):
             self.submit("garden", count=4, architecture="sdxl")
             self.wait_idle()
         self.assertEqual(app.JOBS.task["done"], 2)
@@ -156,7 +172,8 @@ class QueueTest(unittest.TestCase):
                 if len(self.calls) == 4:
                     raise ValueError("sample failed")
             return (None if kwargs.get("latent_only") else b"png"), b"saved"
-        with patch.object(app.comfy, "render", render):
+        with patch.object(app.comfy, "render", render), \
+                patch.object(app.comfy, "describe_model", sdxl_model_item):
             self.submit("garden", count=4, architecture="sdxl")
             self.wait_idle()
         self.assertEqual(app.JOBS.task["error"], "sample failed")
